@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CleanMyMic
+Comment=System-weite Mikrofon-Echobereinigung und Verstärkung
+Exec=python3 %k/../cleanmymic.py
+Icon=audio-input-microphone
+Terminal=false
+Categories=AudioVideo;Audio;Utility;GTK;
+Keywords=microphone;mic;echo;cancellation;noise;aec;pipewire;
