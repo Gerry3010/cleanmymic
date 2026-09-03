@@ -1,41 +1,70 @@
 # CleanMyMic
 
 System-weite **Echo-/Lautsprecher-Bereinigung** für dein Mikrofon — mit GTK-UI zum
-Feinjustieren und Verstärken. Erzeugt eine virtuelle Quelle **„Sauberes Mikrofon"**,
-die du in allen Apps (Browser, Zoom, …) als Eingang nutzt.
+Feinjustieren, Verstärken und **Nachmessen**. Erzeugt eine virtuelle Quelle
+**„Sauberes Mikrofon“**, die du in allen Apps (Discord, Browser, Zoom, …) als
+Eingang nutzt.
 
-Baut auf PipeWires `module-echo-cancel` (WebRTC-AEC) auf — CleanMyMic verarbeitet kein
-Audio selbst, sondern konfiguriert und orchestriert PipeWire.
+CleanMyMic verarbeitet selbst **kein** Audio. Die Signalverarbeitung läuft
+vollständig in PipeWires C-/C++-Modulen (`module-echo-cancel` mit WebRTC-AEC,
+`module-filter-chain`); dieses Programm konfiguriert und steuert sie nur. Kein
+Sample läuft durch Python.
 
-## Zwei Referenzmodi
+## Wie die Referenz gefunden wird
 
-| Modus | Referenz | wofür |
-|-------|----------|-------|
-| **PC-Wiedergabe** | das vom PC abgespielte Signal | Musik/Calls/Videos vom PC aus dem Mic filtern (robust) |
-| **Mikrofon vorm Lautsprecher** | ein zweites Mic | extern abgespielter Sound, den der PC nicht kennt (**experimentell**) |
+Eine Echobereinigung braucht ein **Referenzsignal**: das, was aus den
+Lautsprechern kommt. Dafür gibt es drei Wege.
 
-Im Zwei-Mic-Modus wird das Mic vorm Lautsprecher per `module-loopback` als Referenz in
-die AEC-Senke gespeist; die AEC zieht diesen Anteil aus dem primären Mic. WebRTC-AEC ist
-eigentlich auf die Playback-Referenz ausgelegt — der Zwei-Mic-Modus ist daher ein
-Experiment, das Ergebnis hängt von Mikrofon-Position und Pegeln ab.
+| Modus | Referenz | Kosten |
+|-------|----------|--------|
+| **Lautsprecher mithören** *(Standard)* | Monitor des Ausgangs | keine — nichts wird umgeroutet |
+| **Apps über CleanMyMic leiten** | virtuelle Ausgabe als Standard | Apps müssen umziehen |
+| **Mikrofon vorm Lautsprecher** | zweites Mikrofon | experimentell |
+
+Der Standardmodus greift den Ausgang **mit** (`monitor.mode`). Der Standard-Ausgang
+bleibt unangetastet, laufende Programme merken nichts, und es entsteht keine
+virtuelle Sink, die man in jeder App neu auswählen müsste.
+
+Der Zwei-Mic-Modus ist für Sound gedacht, den der PC gar nicht kennt (ein
+externer Player am selben Lautsprecher). WebRTC-AEC ist auf die Wiedergabe-
+Referenz ausgelegt — hier hängt das Ergebnis stark von Mikrofonposition und
+Pegeln ab.
 
 ## Funktionen
 
-- Primäres Mic, Referenzmodus, Referenz-Mic und Wiedergabe-Ausgang wählen
-- Tuning-Schalter: Rauschunterdrückung, Hochpass, Transienten-Unterdrückung,
+- Mikrofon, Referenzmodus und zu entstörenden Ausgang wählen
+- Tuning: Rauschunterdrückung, Hochpass, Transienten-Unterdrückung,
   Auto-Verstärkung (AGC), Sprecherkennung
-- **Effekt-Kette** (in Reihe schaltbar): Hochpass, Bass, Mitten, Höhen, Tiefpass —
-  jeweils einzeln zuschaltbar und mit Frequenz-/Gain-Reglern (PipeWire-Biquads)
-- **Verstärkung** der sauberen Quelle bis 200 % (live)
-- „Als Standard-Eingang setzen" — system-weit
-- Konfiguration wird als PipeWire-Drop-in persistiert (übersteht Reboot)
+- **Effekt-Kette** (in Reihe): Hochpass, Bass, Mitten, Höhen, Tiefpass —
+  einzeln zuschaltbar, mit Frequenz-/Gain-Reglern (PipeWire-Biquads)
+- **Verstärkung** bis 200 %, live
+- **Laufende Apps umschalten** — ein Discord-Call wechselt auf die saubere
+  Quelle, ohne dass du den Call verlässt
+- **Echo messen** — beweist, ob wirklich kein Echo mehr da ist (s. u.)
+- Einstellungen bleiben erhalten; Bereinigung startet nach dem Reboot wieder
+
+## Echo messen
+
+Der Knopf nimmt 15 Sekunden lang **gleichzeitig** drei Signale auf: das
+Lautsprechersignal, das rohe Mikrofon und die bereinigte Quelle. Verglichen wird
+nicht der Pegel, sondern die **Kohärenz** zwischen Lautsprecher und Mikrofon:
+was du selbst sprichst, ist mit dem Lautsprechersignal unkorreliert, das Echo
+dagegen perfekt. Deshalb ist das Ergebnis auch dann gültig, wenn du währenddessen
+redest — ein reiner Pegelvergleich könnte das nicht leisten.
+
+Gelesen wird der Wert so: **0 = kein Echo**, **1 = das Mikrofon hört nur den
+Lautsprecher**. Damit ein Urteil überhaupt zulässig ist, muss während der Messung
+hörbar etwas laufen; sonst verweigert das Werkzeug die Aussage, statt eine
+schöne Zahl zu erfinden.
 
 ## Voraussetzungen
 
-- PipeWire mit `module-echo-cancel`, `module-loopback` und WebRTC-AEC-Backend
-  (`/usr/lib/spa-0.2/aec/libspa-aec-webrtc.so`), plus `support.null-audio-sink`
+- PipeWire (getestet mit 1.6) mit `module-echo-cancel`, `module-loopback`,
+  `module-filter-chain` und WebRTC-AEC
+  (`/usr/lib/spa-0.2/aec/libspa-aec-webrtc.so`)
 - GTK 4 + libadwaita, PyGObject
-- `pactl` und `systemctl --user` (User-Dienste `pipewire`, `pipewire-pulse`, `wireplumber`)
+- `pactl`, `parec` und `systemctl --user`
+- NumPy — nur für „Echo messen“; ohne läuft alles andere
 
 ## Start
 
@@ -45,21 +74,50 @@ python3 cleanmymic.py
 
 ## Bedienung
 
-1. **Primäres Mikrofon** (das bei dir) wählen.
-2. **Referenz** wählen — PC-Wiedergabe oder, falls der Lautsprecher externen Sound
-   spielt, das **Mikrofon vorm Lautsprecher**.
-3. **Bereinigung aktiv** einschalten (oder **Anwenden**). Audiodienste starten kurz neu.
-4. In **Effekte (Kette)** optional Hochpass/EQ/Tiefpass zuschalten und justieren —
-   sie werden in Reihe nach der Echobereinigung angewendet. Danach **Anwenden**.
-5. Bei Bedarf **Verstärkung** hochziehen und **Als Standard-Eingang** setzen.
-6. Zum Prüfen: mit **micdrop** aus der sauberen Quelle aufnehmen, während der
-   Lautsprecher läuft.
+1. **Mikrofon** wählen (das bei dir).
+2. **Referenz** auf „Lautsprecher mithören“ lassen und den **Ausgang** wählen,
+   den dein Mikrofon hört.
+3. **Bereinigung aktiv** einschalten.
+4. **„Als Standard-Eingang setzen“** — neue Aufnahmen nutzen dann die saubere
+   Quelle. Bereits offene Programme wechseln *nicht* von selbst: dafür oben
+   **„Umschalten“**.
+5. Mit **„Echo messen“** prüfen, während etwas über die Lautsprecher läuft.
+6. Optional Effekte zuschalten und **Anwenden**.
 
-> **Hinweis:** „Anwenden" und der An/Aus-Schalter starten die User-Audiodienste neu —
-> laufende Streams stocken dabei ~1 Sekunde. Lautstärke und Standard-Eingang werden
-> dagegen live ohne Neustart gesetzt.
+### In der Voice-Chat-App
 
-Drop-in liegt unter `~/.config/pipewire/pipewire.conf.d/cleanmymic.conf`.
+Wähle dort **„Sauberes Mikrofon (CleanMyMic)“** als Eingang. Die appeigene
+Echobereinigung (Discord: *Echo Cancellation*, *Noise Suppression*/Krisp) kannst
+du dann abschalten — die Arbeit ist bereits getan, und zwei hintereinander
+geschaltete Bereinigungen klingen oft schlechter als eine.
+
+## Wie es unter der Haube läuft
+
+CleanMyMic startet eine **eigene PipeWire-Instanz** als User-Dienst:
+
+```
+~/.config/pipewire/cleanmymic.conf         erzeugte Konfiguration
+~/.config/systemd/user/cleanmymic.service  pipewire -c cleanmymic.conf
+~/.config/cleanmymic/settings.json         deine Einstellungen
+```
+
+„Anwenden“ startet **nur diesen Dienst** neu. Der Audiostack läuft
+ununterbrochen weiter — du kannst also mitten im Call tunen.
+
+> Frühere Versionen legten stattdessen ein Drop-in unter
+> `pipewire.conf.d/` ab, das der Haupt-Daemon lud; jede Änderung erforderte
+> einen Neustart von `pipewire`, `pipewire-pulse` und `wireplumber` und riss
+> jeden laufenden Stream ab. Ein vorhandenes Drop-in wird beim ersten
+> „Anwenden“ automatisch entfernt.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Die Tests decken Config-Erzeugung, Einstellungs-Persistenz und die Messlogik ab
+und brauchen weder Audiostack noch GTK.
 
 ## Lizenz
 
