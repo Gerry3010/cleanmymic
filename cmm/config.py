@@ -13,6 +13,7 @@ stecken hier drin:
 """
 
 from .spec import (AEC_PARAMS, AEC_SOURCE, CAPTURE_NODE, CLEAN_DESC,
+                   SERVICE as SERVICE_NAME,
                    CLEAN_SOURCE, FX_NODE, MODE_MONITOR, MODE_SINK, MODE_TWOMIC,
                    NULL_SINK, REF_SINK, REFIN_NODE, SAMPLE_RATE)
 
@@ -191,6 +192,31 @@ def build_fx_module(enabled_fx):
       }}
     }}
   }}"""
+
+
+def build_automove_unit(script_path):
+    """Unit des Auto-Umschalters.
+
+    Hängt an cleanmymic.service statt an pipewire: ohne saubere Quelle hat der
+    Dienst nichts zu tun, und so startet und stoppt er automatisch mit ihr.
+    """
+    return f"""# CleanMyMic – automatisch generiert. Nicht von Hand editieren.
+[Unit]
+Description=CleanMyMic schaltet neue Aufnahmen automatisch um
+After={SERVICE_NAME}
+BindsTo={SERVICE_NAME}
+PartOf={SERVICE_NAME}
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 {script_path}
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=default.target
+"""
 
 
 def build_unit(conf_name):

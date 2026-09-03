@@ -12,6 +12,11 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import config, pwctl, settings as settings_mod  # noqa: E402
 from .paths import CONF_PATH  # noqa: E402
+
+# Der Auto-Umschalter läuft als eigener Dienst und braucht daher einen festen
+# Pfad zu seinem Startskript.
+AUTOMOVE_SCRIPT = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "automove.py")
 from .spec import (AEC_PARAMS, CLEAN_DESC, CLEAN_SOURCE, DEFAULT_LABEL, EFFECTS,
                    MODE_MONITOR, MODE_SINK, MODE_TWOMIC, MODES, PARAM_LABELS,
                    REF_SINK)  # noqa: E402
@@ -65,6 +70,13 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             subtitle="Neue Aufnahmen nutzen dann das saubere Mikrofon")
         self.default_row.connect("notify::active", self._on_default_toggled)
         grp.add(self.default_row)
+
+        self.automove_row = Adw.SwitchRow(
+            title="Neue Aufnahmen automatisch umschalten",
+            subtitle="Greift eine App zum rohen Mikrofon, bekommt sie die "
+                     "saubere Quelle — auch ohne offenes Fenster")
+        self.automove_row.connect("notify::active", self._on_automove_toggled)
+        grp.add(self.automove_row)
 
         self.status_row = Adw.ActionRow(title="Bereit")
         self.status_row.add_css_class("dim-label")
@@ -279,6 +291,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
                 row.set_active(s["aec"].get(key, row.get_active()))
             self.gain_scale.set_value(s["gain"])
             self.default_row.set_active(s["set_default_source"])
+            self.automove_row.set_active(s["auto_move"])
             stored = {e["key"]: e for e in s["effects"]}
             for eff in self.effects:
                 data = stored.get(eff["spec"]["key"])
@@ -302,6 +315,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             "playback_sink": self._selected_node(self.sink_row, self.sink_nodes),
             "gain": int(self.gain_scale.get_value()),
             "set_default_source": self.default_row.get_active(),
+            "auto_move": self.automove_row.get_active(),
             "aec": {k: row.get_active() for k, row in self.aec_switches.items()},
             "effects": [
                 {"key": e["spec"]["key"], "bq": e["spec"]["bq"],
@@ -319,6 +333,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             self._set_status(f"Aktiv — Quelle „{CLEAN_DESC}“")
             self._set_switch(self.default_row,
                              pwctl.default_source() == CLEAN_SOURCE)
+            self._set_switch(self.automove_row, pwctl.automove_enabled())
         else:
             self._set_status("Inaktiv")
         self._update_mode_sensitivity()
@@ -380,6 +395,18 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         elif self._prev_default_source:
             pwctl.set_default_source(self._prev_default_source)
 
+    def _on_automove_toggled(self, row, _param):
+        if self._suspend:
+            return
+        self.settings["auto_move"] = row.get_active()
+        settings_mod.save(self.settings)
+        if not pwctl.is_active():
+            return
+        if not pwctl.set_automove(row.get_active()):
+            self._toast("Auto-Umschalten ließ sich nicht ändern.")
+        elif row.get_active():
+            self._toast("Neue Aufnahmen werden ab jetzt automatisch umgeschaltet.")
+
     def _on_gain_changed(self, scale):
         if self._gain_timer is not None:
             GLib.source_remove(self._gain_timer)
@@ -431,6 +458,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         migrated = pwctl.migrate_legacy()
         pwctl.write_conf(config.build_conf(s))
         pwctl.write_unit(config.build_unit(os.path.basename(CONF_PATH)))
+        pwctl.write_automove_unit(config.build_automove_unit(AUTOMOVE_SCRIPT))
         pwctl.enable_service()
         result = pwctl.start_service()
         ok = pwctl.wait_for_source() if result.returncode == 0 else False
@@ -445,6 +473,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
                 self._toast("Standard-Eingang ließ sich nicht setzen — "
                             "in der App direkt „Sauberes Mikrofon“ wählen.")
             pwctl.set_gain(int(self.gain_scale.get_value()))
+            pwctl.set_automove(self.automove_row.get_active())
             self._set_switch(self.active_row, True)
             self._set_status(f"Aktiv — Quelle „{CLEAN_DESC}“")
             if migrated:

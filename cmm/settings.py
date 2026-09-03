@@ -22,6 +22,7 @@ def defaults():
         "playback_sink": None,
         "gain": 100,
         "set_default_source": True,
+        "auto_move": False,
         "aec": {key: default for key, _l, default, _h in AEC_PARAMS},
         "effects": [
             {
@@ -58,8 +59,9 @@ def normalize(raw):
     if isinstance(gain, (int, float)):
         s["gain"] = int(max(0, min(200, gain)))
 
-    if isinstance(raw.get("set_default_source"), bool):
-        s["set_default_source"] = raw["set_default_source"]
+    for key in ("set_default_source", "auto_move"):
+        if isinstance(raw.get(key), bool):
+            s[key] = raw[key]
 
     raw_aec = raw.get("aec")
     if isinstance(raw_aec, dict):

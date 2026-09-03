@@ -17,6 +17,7 @@ LEGACY_CONF_PATH = os.path.join(PW_CONFIG_DIR, "pipewire.conf.d", "cleanmymic.co
 
 UNIT_DIR = os.path.join(_CONFIG_HOME, "systemd", "user")
 UNIT_PATH = os.path.join(UNIT_DIR, "cleanmymic.service")
+AUTOMOVE_UNIT_PATH = os.path.join(UNIT_DIR, "cleanmymic-automove.service")
 
 SETTINGS_DIR = os.path.join(_CONFIG_HOME, "cleanmymic")
 SETTINGS_PATH = os.path.join(SETTINGS_DIR, "settings.json")

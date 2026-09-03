@@ -40,6 +40,8 @@ Pegeln ab.
 - **Verstärkung** bis 200 %, live
 - **Laufende Apps umschalten** — ein Discord-Call wechselt auf die saubere
   Quelle, ohne dass du den Call verlässt
+- **Neue Aufnahmen automatisch umschalten** — greift eine App zum rohen
+  Mikrofon, bekommt sie die saubere Quelle (s. u.)
 - **Echo messen** — beweist, ob wirklich kein Echo mehr da ist (s. u.)
 - Einstellungen bleiben erhalten; Bereinigung startet nach dem Reboot wieder
 
@@ -56,6 +58,20 @@ Gelesen wird der Wert so: **0 = kein Echo**, **1 = das Mikrofon hört nur den
 Lautsprecher**. Damit ein Urteil überhaupt zulässig ist, muss während der Messung
 hörbar etwas laufen; sonst verweigert das Werkzeug die Aussage, statt eine
 schöne Zahl zu erfinden.
+
+## Automatisch umschalten
+
+Ist der Schalter an, läuft ein zweiter kleiner Dienst mit, der PipeWires
+Ereignisstrom folgt: startet eine App eine Aufnahme an **genau dem Mikrofon,
+das gerade bereinigt wird**, bekommt sie stattdessen die saubere Quelle. Damit
+ist es egal, was in Discord oder im Browser als Eingabegerät eingestellt ist.
+
+Bewusst eng gefasst — ein absichtlich gewähltes *anderes* Mikrofon bleibt
+unangetastet. Greift eine App beharrlich wieder zum rohen Mikrofon, gibt der
+Dienst nach fünf Versuchen auf, statt sich endlos mit ihr zu duellieren.
+
+Der Dienst hängt per `PartOf`/`BindsTo` an der Bereinigung: ohne saubere Quelle
+hat er nichts zu tun und läuft gar nicht erst.
 
 ## Voraussetzungen
 
@@ -97,7 +113,8 @@ CleanMyMic startet eine **eigene PipeWire-Instanz** als User-Dienst:
 
 ```
 ~/.config/pipewire/cleanmymic.conf         erzeugte Konfiguration
-~/.config/systemd/user/cleanmymic.service  pipewire -c cleanmymic.conf
+~/.config/systemd/user/cleanmymic.service           pipewire -c cleanmymic.conf
+~/.config/systemd/user/cleanmymic-automove.service  automatisches Umschalten
 ~/.config/cleanmymic/settings.json         deine Einstellungen
 ```
 

@@ -6,6 +6,7 @@ Quelle der Wahrheit teilen und beides ohne Audiostack testbar bleibt.
 
 APP_ID = "de.geraldhofbauer.CleanMyMic"
 SERVICE = "cleanmymic.service"
+AUTOMOVE_SERVICE = "cleanmymic-automove.service"
 
 # --- Knotennamen im PipeWire-Graph -------------------------------------------
 CLEAN_SOURCE = "cleanmymic_source"   # finale Quelle, die Apps auswählen

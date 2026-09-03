@@ -16,10 +16,10 @@ import os
 import subprocess
 import time
 
-from .paths import (CONF_NAME, CONF_PATH, LEGACY_CONF_PATH, PW_CONFIG_DIR,
-                    UNIT_DIR, UNIT_PATH)
-from .spec import (CAPTURE_NODE, CLEAN_SOURCE, INTERNAL_NODES, REFIN_NODE,
-                   SERVICE)
+from .paths import (AUTOMOVE_UNIT_PATH, CONF_NAME, CONF_PATH, LEGACY_CONF_PATH,
+                    PW_CONFIG_DIR, UNIT_DIR, UNIT_PATH)
+from .spec import (AUTOMOVE_SERVICE, CAPTURE_NODE, CLEAN_SOURCE, INTERNAL_NODES,
+                   REFIN_NODE, SERVICE)
 
 # Reproduzierbare, unübersetzte Ausgaben — sonst scheitert jedes Parsing auf
 # einem lokalisierten System.
@@ -218,6 +218,39 @@ def write_unit(text):
         fh.write(text)
     run(["systemctl", "--user", "daemon-reload"])
     return True
+
+
+def write_automove_unit(text):
+    os.makedirs(UNIT_DIR, exist_ok=True)
+    try:
+        with open(AUTOMOVE_UNIT_PATH) as fh:
+            if fh.read() == text:
+                return False
+    except OSError:
+        pass
+    with open(AUTOMOVE_UNIT_PATH, "w") as fh:
+        fh.write(text)
+    run(["systemctl", "--user", "daemon-reload"])
+    return True
+
+
+def automove_enabled():
+    return run(["systemctl", "--user", "is-enabled",
+                AUTOMOVE_SERVICE]).stdout.strip() == "enabled"
+
+
+def automove_active():
+    return run(["systemctl", "--user", "is-active",
+                AUTOMOVE_SERVICE]).stdout.strip() == "active"
+
+
+def set_automove(enabled):
+    if enabled:
+        run(["systemctl", "--user", "enable", AUTOMOVE_SERVICE], timeout=30)
+        return run(["systemctl", "--user", "restart", AUTOMOVE_SERVICE],
+                   timeout=30).returncode == 0
+    return run(["systemctl", "--user", "disable", "--now", AUTOMOVE_SERVICE],
+               timeout=30).returncode == 0
 
 
 def service_active():
