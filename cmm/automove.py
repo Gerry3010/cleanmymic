@@ -16,7 +16,6 @@ import sys
 import time
 
 from . import pwctl
-from .spec import CLEAN_SOURCE
 
 # Schutz gegen Ping-Pong: greift eine App beharrlich wieder zum rohen Mikrofon,
 # geben wir nach ein paar Versuchen auf, statt uns endlos mit ihr zu duellieren.

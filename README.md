@@ -42,6 +42,7 @@ Pegeln ab.
   Quelle, ohne dass du den Call verlässt
 - **Neue Aufnahmen automatisch umschalten** — greift eine App zum rohen
   Mikrofon, bekommt sie die saubere Quelle (s. u.)
+- **Symbol in der Statusleiste** — alles steuern, ohne die App zu öffnen
 - **Echo messen** — beweist, ob wirklich kein Echo mehr da ist (s. u.)
 - Einstellungen bleiben erhalten; Bereinigung startet nach dem Reboot wieder
 
@@ -73,6 +74,24 @@ Dienst nach fünf Versuchen auf, statt sich endlos mit ihr zu duellieren.
 Der Dienst hängt per `PartOf`/`BindsTo` an der Bereinigung: ohne saubere Quelle
 hat er nichts zu tun und läuft gar nicht erst.
 
+## Symbol in der Statusleiste
+
+Der Schalter „Symbol in der Statusleiste“ legt einen Autostart-Eintrag an und
+startet das Symbol sofort. Es zeigt am Icon, ob die Bereinigung läuft, und
+bietet im Menü: ein-/ausschalten, Standard-Eingang, automatisches Umschalten,
+laufende Apps umschalten, Echo messen (Ergebnis als Benachrichtigung) und das
+Einstellungsfenster.
+
+Das Symbol läuft als **eigener Prozess**. AppIndicator verlangt ein `Gtk.Menu`,
+das es in GTK 4 nicht mehr gibt, und GTK 3 und 4 lassen sich nicht gemeinsam in
+einen Prozess laden. Fenster und Symbol teilen sich deshalb nur die GTK-freien
+Module (`pwctl`, `service`, `settings`, `measure`) — die Schaltlogik liegt in
+`cmm/service.py` und existiert dadurch trotzdem nur einmal.
+
+Unter GNOME braucht es die Erweiterung **AppIndicator and KStatusNotifierItem
+Support**; GNOME bringt von sich aus keinen Tray mit. Unter KDE, Waybar,
+Polybar und Xfce funktioniert es ohne Zusatz.
+
 ## Voraussetzungen
 
 - PipeWire (getestet mit 1.6) mit `module-echo-cancel`, `module-loopback`,
@@ -80,6 +99,8 @@ hat er nichts zu tun und läuft gar nicht erst.
   (`/usr/lib/spa-0.2/aec/libspa-aec-webrtc.so`)
 - GTK 4 + libadwaita, PyGObject
 - `pactl`, `parec` und `systemctl --user`
+- Für das Statusleisten-Symbol: GTK 3, `libayatana-appindicator`,
+  `notify-send` — unter GNOME zusätzlich die AppIndicator-Erweiterung
 - NumPy — nur für „Echo messen“; ohne läuft alles andere
 
 ## Start
@@ -115,6 +136,7 @@ CleanMyMic startet eine **eigene PipeWire-Instanz** als User-Dienst:
 ~/.config/pipewire/cleanmymic.conf         erzeugte Konfiguration
 ~/.config/systemd/user/cleanmymic.service           pipewire -c cleanmymic.conf
 ~/.config/systemd/user/cleanmymic-automove.service  automatisches Umschalten
+~/.config/autostart/…CleanMyMicTray.desktop        Symbol in der Statusleiste
 ~/.config/cleanmymic/settings.json         deine Einstellungen
 ```
 

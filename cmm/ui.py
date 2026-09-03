@@ -10,13 +10,12 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import config, pwctl, settings as settings_mod  # noqa: E402
-from .paths import CONF_PATH  # noqa: E402
-
+from . import config, pwctl, service, settings as settings_mod  # noqa: E402
 # Der Auto-Umschalter läuft als eigener Dienst und braucht daher einen festen
 # Pfad zu seinem Startskript.
-AUTOMOVE_SCRIPT = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "automove.py")
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AUTOMOVE_SCRIPT = os.path.join(_REPO, "automove.py")
+TRAY_SCRIPT = os.path.join(_REPO, "tray.py")
 from .spec import (AEC_PARAMS, CLEAN_DESC, CLEAN_SOURCE, DEFAULT_LABEL, EFFECTS,
                    MODE_MONITOR, MODE_SINK, MODE_TWOMIC, MODES, PARAM_LABELS,
                    REF_SINK)  # noqa: E402
@@ -77,6 +76,12 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
                      "saubere Quelle — auch ohne offenes Fenster")
         self.automove_row.connect("notify::active", self._on_automove_toggled)
         grp.add(self.automove_row)
+
+        self.tray_row = Adw.SwitchRow(
+            title="Symbol in der Statusleiste",
+            subtitle="Startet mit der Sitzung — Zugriff ohne die App zu öffnen")
+        self.tray_row.connect("notify::active", self._on_tray_toggled)
+        grp.add(self.tray_row)
 
         self.status_row = Adw.ActionRow(title="Bereit")
         self.status_row.add_css_class("dim-label")
@@ -292,6 +297,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             self.gain_scale.set_value(s["gain"])
             self.default_row.set_active(s["set_default_source"])
             self.automove_row.set_active(s["auto_move"])
+            self.tray_row.set_active(s["tray"])
             stored = {e["key"]: e for e in s["effects"]}
             for eff in self.effects:
                 data = stored.get(eff["spec"]["key"])
@@ -316,6 +322,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             "gain": int(self.gain_scale.get_value()),
             "set_default_source": self.default_row.get_active(),
             "auto_move": self.automove_row.get_active(),
+            "tray": self.tray_row.get_active(),
             "aec": {k: row.get_active() for k, row in self.aec_switches.items()},
             "effects": [
                 {"key": e["spec"]["key"], "bq": e["spec"]["bq"],
@@ -336,6 +343,8 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             self._set_switch(self.automove_row, pwctl.automove_enabled())
         else:
             self._set_status("Inaktiv")
+        # Das Symbol hängt nicht an der Bereinigung — Zustand immer spiegeln.
+        self._set_switch(self.tray_row, pwctl.autostart_enabled())
         self._update_mode_sensitivity()
 
     def _set_switch(self, row, value):
@@ -394,6 +403,19 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             pwctl.set_default_source(CLEAN_SOURCE)
         elif self._prev_default_source:
             pwctl.set_default_source(self._prev_default_source)
+
+    def _on_tray_toggled(self, row, _param):
+        if self._suspend:
+            return
+        want = row.get_active()
+        self.settings["tray"] = want
+        settings_mod.save(self.settings)
+        pwctl.set_autostart(want, config.build_autostart_desktop(TRAY_SCRIPT))
+        if want and pwctl.start_tray(TRAY_SCRIPT):
+            self._toast("Symbol gestartet — es erscheint in der Statusleiste.")
+        elif not want:
+            self._toast("Symbol startet künftig nicht mehr mit. "
+                        "Laufendes Symbol über sein Menü beenden.")
 
     def _on_automove_toggled(self, row, _param):
         if self._suspend:
@@ -455,25 +477,14 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         threading.Thread(target=self._apply_worker, args=(s,), daemon=True).start()
 
     def _apply_worker(self, s):
-        migrated = pwctl.migrate_legacy()
-        pwctl.write_conf(config.build_conf(s))
-        pwctl.write_unit(config.build_unit(os.path.basename(CONF_PATH)))
-        pwctl.write_automove_unit(config.build_automove_unit(AUTOMOVE_SCRIPT))
-        pwctl.enable_service()
-        result = pwctl.start_service()
-        ok = pwctl.wait_for_source() if result.returncode == 0 else False
-        log = "" if ok else pwctl.service_log()
-        GLib.idle_add(self._apply_done, s, ok, migrated, log)
+        GLib.idle_add(self._apply_done, s, service.apply(s, AUTOMOVE_SCRIPT))
 
-    def _apply_done(self, s, ok, migrated, log):
+    def _apply_done(self, s, result):
+        ok, migrated, log = result["ok"], result["migrated"], result.get("log", "")
         if ok:
-            if s["mode"] == MODE_SINK:
-                pwctl.set_default_sink(REF_SINK)
-            if self.default_row.get_active() and not pwctl.set_default_source(CLEAN_SOURCE):
+            if result["default_source_set"] is False:
                 self._toast("Standard-Eingang ließ sich nicht setzen — "
                             "in der App direkt „Sauberes Mikrofon“ wählen.")
-            pwctl.set_gain(int(self.gain_scale.get_value()))
-            pwctl.set_automove(self.automove_row.get_active())
             self._set_switch(self.active_row, True)
             self._set_status(f"Aktiv — Quelle „{CLEAN_DESC}“")
             if migrated:
@@ -497,12 +508,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         threading.Thread(target=self._disable_worker, daemon=True).start()
 
     def _disable_worker(self):
-        # Erst die Standardgeräte zurücksetzen, solange unsere Knoten noch da sind.
-        if self._prev_default_sink and pwctl.default_sink() == REF_SINK:
-            pwctl.set_default_sink(self._prev_default_sink)
-        if self._prev_default_source and pwctl.default_source() == CLEAN_SOURCE:
-            pwctl.set_default_source(self._prev_default_source)
-        pwctl.stop_service()
+        service.disable(self._prev_default_sink, self._prev_default_source)
         GLib.idle_add(self._disable_done)
 
     def _disable_done(self):

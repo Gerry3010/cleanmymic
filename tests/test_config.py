@@ -135,6 +135,14 @@ class Unit(unittest.TestCase):
         self.assertIn("WantedBy=default.target", unit)
 
 
+class Autostart(unittest.TestCase):
+    def test_desktop_entry_launches_the_tray(self):
+        entry = config.build_autostart_desktop("/pfad/tray.py")
+        self.assertIn("Exec=/usr/bin/python3 /pfad/tray.py", entry)
+        self.assertIn("Type=Application", entry)
+        self.assertIn("X-GNOME-Autostart-enabled=true", entry)
+
+
 class ConfigShape(unittest.TestCase):
     def test_braces_are_balanced(self):
         for mode in (spec.MODE_MONITOR, spec.MODE_SINK, spec.MODE_TWOMIC):

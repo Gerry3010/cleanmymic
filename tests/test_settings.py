@@ -61,6 +61,20 @@ class Normalise(unittest.TestCase):
         self.assertEqual(mid["values"]["Gain"], 6)
 
 
+class Toggles(unittest.TestCase):
+    def test_boolean_toggles_round_trip(self):
+        got = settings.normalize({"auto_move": True, "tray": True,
+                                  "set_default_source": False})
+        self.assertTrue(got["auto_move"])
+        self.assertTrue(got["tray"])
+        self.assertFalse(got["set_default_source"])
+
+    def test_non_boolean_toggles_fall_back_to_defaults(self):
+        got = settings.normalize({"auto_move": "ja", "tray": 1})
+        self.assertFalse(got["auto_move"])
+        self.assertFalse(got["tray"])
+
+
 class RoundTrip(unittest.TestCase):
     def test_save_then_load_preserves_the_tuning(self):
         with tempfile.TemporaryDirectory() as tmp:

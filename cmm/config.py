@@ -14,7 +14,7 @@ stecken hier drin:
 
 from .spec import (AEC_PARAMS, AEC_SOURCE, CAPTURE_NODE, CLEAN_DESC,
                    SERVICE as SERVICE_NAME,
-                   CLEAN_SOURCE, FX_NODE, MODE_MONITOR, MODE_SINK, MODE_TWOMIC,
+                   CLEAN_SOURCE, FX_NODE, MODE_MONITOR, MODE_TWOMIC,
                    NULL_SINK, REF_SINK, REFIN_NODE, SAMPLE_RATE)
 
 HEADER = "# CleanMyMic – automatisch generiert. Nicht von Hand editieren.\n"
@@ -216,6 +216,25 @@ Slice=session.slice
 
 [Install]
 WantedBy=default.target
+"""
+
+
+def build_autostart_desktop(script_path):
+    """XDG-Autostart-Eintrag für das Statusleisten-Symbol.
+
+    Bewusst XDG-Autostart statt systemd-Unit: das Symbol braucht eine
+    Grafiksitzung mit vorhandenem Tray, und darauf wartet XDG-Autostart von
+    sich aus.
+    """
+    return f"""[Desktop Entry]
+Type=Application
+Name=CleanMyMic (Statusleiste)
+Comment=Echobereinigung aus der Statusleiste steuern
+Exec=/usr/bin/python3 {script_path}
+Icon=audio-input-microphone
+Terminal=false
+Categories=AudioVideo;Audio;Utility;GTK;
+X-GNOME-Autostart-enabled=true
 """
 
 

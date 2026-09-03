@@ -16,8 +16,9 @@ import os
 import subprocess
 import time
 
-from .paths import (AUTOMOVE_UNIT_PATH, CONF_NAME, CONF_PATH, LEGACY_CONF_PATH,
-                    PW_CONFIG_DIR, UNIT_DIR, UNIT_PATH)
+from .paths import (AUTOMOVE_UNIT_PATH, AUTOSTART_DIR, AUTOSTART_PATH,
+                    CONF_NAME, CONF_PATH, LEGACY_CONF_PATH, PW_CONFIG_DIR,
+                    UNIT_DIR, UNIT_PATH)
 from .spec import (AUTOMOVE_SERVICE, CAPTURE_NODE, CLEAN_SOURCE, INTERNAL_NODES,
                    REFIN_NODE, SERVICE)
 
@@ -73,7 +74,17 @@ def list_sinks():
 
 
 def is_active():
-    return any(p["node.name"] == CLEAN_SOURCE for p in _nodes())
+    """Ob die saubere Quelle gerade existiert.
+
+    Bewusst über die Kurzliste statt über pw-dump: der Tray fragt das laufend
+    ab, und die Kurzliste kostet rund ein Viertel. Exakter Feldvergleich, damit
+    kein Knoten mit ähnlichem Präfix fälschlich zählt.
+    """
+    for line in run(["pactl", "list", "short", "sources"]).stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2 and parts[1].strip() == CLEAN_SOURCE:
+            return True
+    return False
 
 
 def default_source():
@@ -251,6 +262,49 @@ def set_automove(enabled):
                    timeout=30).returncode == 0
     return run(["systemctl", "--user", "disable", "--now", AUTOMOVE_SERVICE],
                timeout=30).returncode == 0
+
+
+def autostart_enabled():
+    return os.path.exists(AUTOSTART_PATH)
+
+
+def set_autostart(enabled, text=None):
+    if not enabled:
+        try:
+            os.remove(AUTOSTART_PATH)
+        except FileNotFoundError:
+            pass
+        return True
+    os.makedirs(AUTOSTART_DIR, exist_ok=True)
+    with open(AUTOSTART_PATH, "w") as fh:
+        fh.write(text)
+    return True
+
+
+def tray_running(script_path):
+    """Läuft das Symbol bereits?
+
+    Verglichen wird die vollständige Kommandozeile gegen den absoluten
+    Skriptpfad. Ein lockeres Muster wie "tray.py" träfe sonst auch einen
+    Editor, der die Datei offen hat, oder dieses Programm selbst.
+    """
+    own = str(os.getpid())
+    result = run(["pgrep", "-af", "python"])
+    for line in result.stdout.splitlines():
+        pid, _, cmdline = line.partition(" ")
+        if pid != own and cmdline.rstrip().endswith(script_path):
+            return True
+    return False
+
+
+def start_tray(script_path):
+    """Startet das Symbol, falls es nicht schon läuft."""
+    if tray_running(script_path):
+        return False
+    subprocess.Popen(["/usr/bin/python3", script_path],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+    return True
 
 
 def service_active():

@@ -23,6 +23,7 @@ def defaults():
         "gain": 100,
         "set_default_source": True,
         "auto_move": False,
+        "tray": False,
         "aec": {key: default for key, _l, default, _h in AEC_PARAMS},
         "effects": [
             {
@@ -59,7 +60,7 @@ def normalize(raw):
     if isinstance(gain, (int, float)):
         s["gain"] = int(max(0, min(200, gain)))
 
-    for key in ("set_default_source", "auto_move"):
+    for key in ("set_default_source", "auto_move", "tray"):
         if isinstance(raw.get(key), bool):
             s[key] = raw[key]
 
