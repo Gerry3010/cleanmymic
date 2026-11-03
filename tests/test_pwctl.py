@@ -101,6 +101,23 @@ class Recording(unittest.TestCase):
         """Ohne Vorgabe verwirft parec beim Beenden bis zu 1,4 s Audio."""
         self.assertTrue(any(a.startswith("--latency-msec=") for a in self._command()))
 
+    def test_probe_records_raw_and_clean_at_the_same_time(self):
+        """Alle Aufnahmen müssen laufen, bevor gewartet wird — sonst
+        beschreiben roh und bereinigt verschiedene Momente."""
+        events = []
+
+        def fake_record(target, path):
+            events.append(("start", target))
+            return mock.Mock()
+
+        with mock.patch.object(pwctl, "record", side_effect=fake_record), \
+             mock.patch.object(pwctl.time, "sleep",
+                               side_effect=lambda s: events.append(("sleep", s))):
+            paths = pwctl.record_probe("alsa_input.yeti", "/tmp/p", 5)
+        self.assertEqual(events, [("start", "alsa_input.yeti"),
+                                  ("start", spec.CLEAN_SOURCE), ("sleep", 5)])
+        self.assertEqual(paths, {"raw": "/tmp/p/raw.wav", "clean": "/tmp/p/clean.wav"})
+
 
 class SourceIndexMap(unittest.TestCase):
     def test_maps_indices_to_node_names(self):

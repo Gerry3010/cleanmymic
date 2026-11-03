@@ -1,8 +1,10 @@
 """GTK4/libadwaita-Oberfläche."""
 
 import os
+import shutil
 import tempfile
 import threading
+import time
 
 import gi
 
@@ -10,7 +12,12 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import config, pwctl, service, settings as settings_mod  # noqa: E402
+from . import config, probe, pwctl, service, settings as settings_mod  # noqa: E402
+
+try:
+    from .player import ABPlayer  # noqa: E402
+except (ImportError, ValueError):  # GStreamer oder seine GI-Bindungen fehlen
+    ABPlayer = None
 # Der Auto-Umschalter läuft als eigener Dienst und braucht daher einen festen
 # Pfad zu seinem Startskript.
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,9 +25,15 @@ AUTOMOVE_SCRIPT = os.path.join(_REPO, "automove.py")
 TRAY_SCRIPT = os.path.join(_REPO, "tray.py")
 from .spec import (AEC_PARAMS, CLEAN_DESC, CLEAN_SOURCE, DEFAULT_LABEL, EFFECTS,
                    MODE_MONITOR, MODE_SINK, MODE_TWOMIC, MODES, PARAM_LABELS,
+                   PROBE_DEFAULT_SECONDS, PROBE_MAX_SECONDS, PROBE_MIN_SECONDS,
                    REF_SINK)  # noqa: E402
 
 MEASURE_SECONDS = 12
+
+
+def _seconds(value):
+    """Sekunden mit einer Nachkommastelle, deutsch geschrieben."""
+    return f"{value:.1f}".replace(".", ",")
 
 
 class CleanMyMicWindow(Adw.ApplicationWindow):
@@ -36,8 +49,15 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         self._prev_default_source = None
         self.mic_nodes = []
         self.sink_nodes = []
+        self.player = ABPlayer(on_error=self._probe_play_failed) if ABPlayer else None
+        self._probe_dir = None
+        self._probe_start = 0.0     # Startpunkt, solange nichts abspielt
+        self._probe_left = 0
+        self._probe_countdown_id = None
+        self._probe_tick_id = None
 
         self.settings = settings_mod.load()
+        self.connect("close-request", self._on_close)
         self._build_ui()
         self._reload_devices()
         self._apply_settings_to_ui()
@@ -101,6 +121,68 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         self.apps_row.add_suffix(self.move_btn)
         grp_apps.add(self.apps_row)
         page.add(grp_apps)
+
+        # --- Vorher/Nachher ---
+        grp_probe = Adw.PreferencesGroup(
+            title="Vorher/Nachher",
+            description="Nimmt rohes und bereinigtes Mikrofon gleichzeitig auf. "
+                        "Am deutlichsten, wenn du sprichst, während Musik über "
+                        "die Lautsprecher läuft.")
+        if self.player is None:
+            grp_probe.set_description("Zum Abspielen fehlt GStreamer "
+                                      "(gst-plugins-base und -good).")
+        self.probe_len_row = Adw.SpinRow.new_with_range(
+            PROBE_MIN_SECONDS, PROBE_MAX_SECONDS, 1)
+        self.probe_len_row.set_title("Probe aufnehmen")
+        self.probe_len_row.set_subtitle("Länge in Sekunden")
+        self.probe_len_row.set_value(PROBE_DEFAULT_SECONDS)
+        self.probe_len_row.connect("notify::value", self._on_probe_len_changed)
+        self.probe_btn = Gtk.Button()
+        self.probe_btn.set_child(Adw.ButtonContent(icon_name="media-record-symbolic",
+                                                   label="Aufnehmen"))
+        self.probe_btn.set_valign(Gtk.Align.CENTER)
+        self.probe_btn.connect("clicked", lambda *_: self.record_probe())
+        self.probe_len_row.add_suffix(self.probe_btn)
+        grp_probe.add(self.probe_len_row)
+
+        self.probe_row = Adw.ActionRow(title="Noch keine Probe")
+        self.probe_toggle = Adw.ToggleGroup()
+        self.probe_toggle.set_valign(Gtk.Align.CENTER)
+        self.probe_toggle.add(Adw.Toggle(name="raw", label="Roh"))
+        self.probe_toggle.add(Adw.Toggle(name="clean", label="Bereinigt"))
+        self.probe_toggle.set_active_name("raw")
+        self.probe_toggle.connect("notify::active-name", self._on_probe_track)
+        self.probe_row.add_suffix(self.probe_toggle)
+        grp_probe.add(self.probe_row)
+
+        self.probe_pos_row = Adw.PreferencesRow(activatable=False)
+        pos_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for m in ("start", "end"):
+            getattr(pos_box, f"set_margin_{m}")(12)
+        for m in ("top", "bottom"):
+            getattr(pos_box, f"set_margin_{m}")(6)
+        # Rund und ohne Text: ein Knopf, der zwischen „Abspielen“ und „Stopp“
+        # die Breite wechselt, ließe den Regler daneben springen.
+        self.probe_play_btn = Gtk.Button()
+        self.probe_play_btn.add_css_class("circular")
+        self.probe_play_btn.add_css_class("suggested-action")
+        self.probe_play_btn.set_valign(Gtk.Align.CENTER)
+        self.probe_play_btn.connect("clicked", lambda *_: self._toggle_probe_playback())
+        pos_box.append(self.probe_play_btn)
+        self.probe_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,
+                                                    0, 1, 0.1)
+        self.probe_scale.set_draw_value(False)
+        self.probe_scale.set_hexpand(True)
+        self.probe_scale.connect("change-value", self._on_probe_scrub)
+        pos_box.append(self.probe_scale)
+        self.probe_time = Gtk.Label()
+        self.probe_time.add_css_class("numeric")
+        self.probe_time.add_css_class("dim-label")
+        pos_box.append(self.probe_time)
+        self.probe_pos_row.set_child(pos_box)
+        grp_probe.add(self.probe_pos_row)
+        page.add(grp_probe)
+        self._update_probe_controls()
 
         # --- Geräte ---
         grp_src = Adw.PreferencesGroup(
@@ -298,6 +380,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             self.default_row.set_active(s["set_default_source"])
             self.automove_row.set_active(s["auto_move"])
             self.tray_row.set_active(s["tray"])
+            self.probe_len_row.set_value(s["probe_seconds"])
             stored = {e["key"]: e for e in s["effects"]}
             for eff in self.effects:
                 data = stored.get(eff["spec"]["key"])
@@ -323,6 +406,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
             "set_default_source": self.default_row.get_active(),
             "auto_move": self.automove_row.get_active(),
             "tray": self.tray_row.get_active(),
+            "probe_seconds": int(self.probe_len_row.get_value()),
             "aec": {k: row.get_active() for k, row in self.aec_switches.items()},
             "effects": [
                 {"key": e["spec"]["key"], "bq": e["spec"]["bq"],
@@ -518,6 +602,142 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         self._set_busy(False)
         return GLib.SOURCE_REMOVE
 
+    # -------------------------------------------------------- Vorher/Nachher ---
+    def _on_probe_len_changed(self, row, _param):
+        if self._suspend:
+            return
+        self.settings["probe_seconds"] = int(row.get_value())
+        settings_mod.save(self.settings)
+
+    def record_probe(self):
+        if self.busy or self.player is None:
+            return
+        if not pwctl.is_active():
+            self._toast("Erst die Bereinigung einschalten.")
+            return
+        mic = pwctl.aec_input_source()
+        if not mic:
+            self._toast("AEC noch nicht verbunden — kurz warten und erneut aufnehmen.")
+            return
+        seconds = int(self.probe_len_row.get_value())
+        # Eine laufende Wiedergabe käme sonst als Lautsprecherton mit in die
+        # neue Probe; außerdem werden ihre Dateien gleich überschrieben.
+        self.player.unload()
+        self.probe_row.set_title("Neue Probe läuft …")
+        self.probe_row.set_subtitle("")
+        if self._probe_dir is None:
+            self._probe_dir = tempfile.mkdtemp(prefix="cleanmymic-probe-")
+        self._probe_left = seconds
+        self._set_busy(True, f"Nehme auf — noch {seconds} s …")
+        self._probe_countdown_id = GLib.timeout_add_seconds(1, self._probe_countdown)
+        threading.Thread(target=self._probe_worker,
+                         args=(mic, seconds, self._probe_dir), daemon=True).start()
+
+    def _probe_countdown(self):
+        self._probe_left -= 1
+        if self._probe_left > 0:
+            self._set_status(f"Nehme auf — noch {self._probe_left} s …")
+            return GLib.SOURCE_CONTINUE
+        self._set_status("Probe wird vorbereitet …")
+        self._probe_countdown_id = None
+        return GLib.SOURCE_REMOVE
+
+    def _stop_probe_countdown(self):
+        if self._probe_countdown_id is not None:
+            GLib.source_remove(self._probe_countdown_id)
+            self._probe_countdown_id = None
+
+    def _probe_worker(self, mic, seconds, directory):
+        try:
+            paths = pwctl.record_probe(mic, directory, seconds)
+            info = probe.align_pair(paths["raw"], paths["clean"])
+        except Exception as exc:  # noqa: BLE001
+            GLib.idle_add(self._probe_failed, f"Probe fehlgeschlagen: {exc}")
+            return
+        GLib.idle_add(self._probe_done, paths, info)
+
+    def _probe_failed(self, message):
+        self._stop_probe_countdown()
+        self.probe_row.set_title("Noch keine Probe")
+        self._set_busy(False, "Probe fehlgeschlagen")
+        self._toast(message)
+        return GLib.SOURCE_REMOVE
+
+    def _probe_done(self, paths, info):
+        self._stop_probe_countdown()
+        if info["seconds"] < 1.0:
+            return self._probe_failed("Probe zu kurz — von den Mikrofonen kam nichts an.")
+        self.player.load(paths, info["seconds"])
+        self._probe_start = 0.0
+        self.probe_scale.set_range(0, info["seconds"])
+        self.probe_row.set_title(f"Probe von {time.strftime('%H:%M')} · "
+                                 f"{_seconds(info['seconds'])} s")
+        self.probe_row.set_subtitle("Umschalten wechselt an derselben Stelle")
+        self._set_busy(False, f"Aktiv — Quelle „{CLEAN_DESC}“")
+        self._toast("Probe bereit — abspielen und umschalten.")
+        return GLib.SOURCE_REMOVE
+
+    def _toggle_probe_playback(self):
+        if self.player.playing:
+            self.player.stop()
+            self._probe_start = 0.0
+        elif self.player.play(self._probe_start) and self._probe_tick_id is None:
+            self._probe_tick_id = GLib.timeout_add(100, self._probe_tick)
+        self._update_probe_controls()
+
+    def _probe_tick(self):
+        if not self.player.playing:
+            self._probe_tick_id = None
+            self._update_probe_controls()
+            return GLib.SOURCE_REMOVE
+        self._show_probe_position(self.player.position())
+        return GLib.SOURCE_CONTINUE
+
+    def _show_probe_position(self, pos):
+        self.probe_scale.set_value(pos)
+        self.probe_time.set_label(f"{_seconds(pos)} / {_seconds(self.player.duration)} s")
+
+    def _on_probe_scrub(self, _scale, _scroll, value):
+        value = max(0.0, min(value, self.player.duration))
+        if self.player.playing:
+            self.player.seek(value)
+        else:
+            self._probe_start = value
+        self._show_probe_position(value)
+        return False
+
+    def _on_probe_track(self, group, _param):
+        if self.player is not None:
+            self.player.set_track(group.get_active_name())
+
+    def _probe_play_failed(self, message):
+        self._toast(f"Wiedergabe fehlgeschlagen: {message}")
+        self._update_probe_controls()
+
+    def _update_probe_controls(self):
+        loaded = self.player is not None and self.player.loaded
+        playing = loaded and self.player.playing
+        self.probe_btn.set_sensitive(self.player is not None and not self.busy)
+        self.probe_len_row.set_sensitive(not self.busy)
+        self.probe_toggle.set_sensitive(loaded)
+        # Auch während anderer Arbeit bedienbar — sonst ließe sich eine laufende
+        # Wiedergabe nicht mehr anhalten.
+        self.probe_play_btn.set_sensitive(loaded)
+        self.probe_play_btn.set_icon_name(
+            "media-playback-stop-symbolic" if playing else "media-playback-start-symbolic")
+        self.probe_play_btn.set_tooltip_text("Stopp" if playing
+                                             else "Abspielen (in Schleife)")
+        self.probe_pos_row.set_visible(loaded)
+        if loaded and not playing:
+            self._show_probe_position(self._probe_start)
+
+    def _on_close(self, *_a):
+        if self.player is not None:
+            self.player.unload()
+        if self._probe_dir:
+            shutil.rmtree(self._probe_dir, ignore_errors=True)
+        return False
+
     # --------------------------------------------------------------- Messung ---
     def measure(self):
         if self.busy:
@@ -603,6 +823,7 @@ class CleanMyMicWindow(Adw.ApplicationWindow):
         for w in (self.apply_btn, self.measure_btn, self.mic_row, self.mode_row,
                   self.refmic_row, self.sink_row, self.refresh_btn, self.move_btn):
             w.set_sensitive(not busy)
+        self._update_probe_controls()
         if not busy:
             self._update_mode_sensitivity()
             self._refresh_apps()

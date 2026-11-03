@@ -373,15 +373,13 @@ def record(target, path, rate=48000):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=_ENV)
 
 
-def record_triplet(mic, ref, directory, seconds):
-    """Nimmt Referenz, rohes und bereinigtes Mikrofon gleichzeitig auf.
+def record_together(targets, directory, seconds):
+    """Nimmt mehrere Quellen gleichzeitig auf; `targets` ist {Name: Quelle}.
 
-    Gleichzeitig ist wesentlich: nur so beschreiben alle drei Aufnahmen dieselbe
+    Gleichzeitig ist wesentlich: nur so beschreiben alle Aufnahmen dieselbe
     akustische Situation und sind vergleichbar.
     """
-    paths = {name: os.path.join(directory, f"{name}.wav")
-             for name in ("ref", "raw", "clean")}
-    targets = {"ref": ref, "raw": mic, "clean": CLEAN_SOURCE}
+    paths = {name: os.path.join(directory, f"{name}.wav") for name in targets}
     procs = [record(targets[n], paths[n]) for n in paths]
     time.sleep(seconds)
     for proc in procs:
@@ -392,3 +390,15 @@ def record_triplet(mic, ref, directory, seconds):
         except subprocess.TimeoutExpired:
             proc.kill()
     return paths
+
+
+def record_triplet(mic, ref, directory, seconds):
+    """Referenz, rohes und bereinigtes Mikrofon — für die Echo-Messung."""
+    return record_together({"ref": ref, "raw": mic, "clean": CLEAN_SOURCE},
+                           directory, seconds)
+
+
+def record_probe(mic, directory, seconds):
+    """Rohes und bereinigtes Mikrofon — für die Vorher/Nachher-Probe."""
+    return record_together({"raw": mic, "clean": CLEAN_SOURCE},
+                           directory, seconds)

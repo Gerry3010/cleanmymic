@@ -80,3 +80,8 @@ EFFECTS = [
 PARAM_LABELS = {"Freq": "Frequenz", "Gain": "Verstärkung", "Q": "Güte"}
 
 SAMPLE_RATE = 48000
+
+# --- Vorher/Nachher-Probe -----------------------------------------------------
+PROBE_MIN_SECONDS = 3
+PROBE_MAX_SECONDS = 15
+PROBE_DEFAULT_SECONDS = 5

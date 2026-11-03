@@ -9,7 +9,8 @@ import json
 import os
 
 from .paths import SETTINGS_DIR, SETTINGS_PATH
-from .spec import AEC_PARAMS, EFFECTS, MODE_MONITOR, MODE_SINK, MODE_TWOMIC
+from .spec import (AEC_PARAMS, EFFECTS, MODE_MONITOR, MODE_SINK, MODE_TWOMIC,
+                   PROBE_DEFAULT_SECONDS, PROBE_MAX_SECONDS, PROBE_MIN_SECONDS)
 
 VALID_MODES = (MODE_MONITOR, MODE_SINK, MODE_TWOMIC)
 
@@ -24,6 +25,7 @@ def defaults():
         "set_default_source": True,
         "auto_move": False,
         "tray": False,
+        "probe_seconds": PROBE_DEFAULT_SECONDS,
         "aec": {key: default for key, _l, default, _h in AEC_PARAMS},
         "effects": [
             {
@@ -59,6 +61,11 @@ def normalize(raw):
     gain = raw.get("gain")
     if isinstance(gain, (int, float)):
         s["gain"] = int(max(0, min(200, gain)))
+
+    probe = raw.get("probe_seconds")
+    if isinstance(probe, (int, float)) and not isinstance(probe, bool):
+        s["probe_seconds"] = int(max(PROBE_MIN_SECONDS,
+                                     min(PROBE_MAX_SECONDS, probe)))
 
     for key in ("set_default_source", "auto_move", "tray"):
         if isinstance(raw.get(key), bool):

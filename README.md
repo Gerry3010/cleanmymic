@@ -44,6 +44,8 @@ Pegeln ab.
   Mikrofon, bekommt sie die saubere Quelle (s. u.)
 - **Symbol in der Statusleiste** — alles steuern, ohne die App zu öffnen
 - **Echo messen** — beweist, ob wirklich kein Echo mehr da ist (s. u.)
+- **Vorher/Nachher anhören** — kurze Probe aufnehmen und beim Abspielen
+  zwischen roh und bereinigt umschalten (s. u.)
 - Einstellungen bleiben erhalten; Bereinigung startet nach dem Reboot wieder
 
 ## Echo messen
@@ -60,6 +62,24 @@ Lautsprecher**. Damit ein Urteil überhaupt zulässig ist, muss während der Mes
 hörbar etwas laufen; sonst verweigert das Werkzeug die Aussage, statt eine
 schöne Zahl zu erfinden.
 
+## Vorher/Nachher anhören
+
+Unter „Vorher/Nachher“ nimmst du eine kurze Probe auf, 3 bis 15 Sekunden lang
+(Standard 5). Rohes und bereinigtes Mikrofon laufen dabei gleichzeitig mit, du
+bekommst also denselben Moment zweimal. Am deutlichsten wird der Unterschied,
+wenn du sprichst, während Musik über die Lautsprecher läuft.
+
+Der runde Knopf spielt die Probe in Schleife ab, bis du ihn wieder drückst. Der
+Umschalter „Roh | Bereinigt“ wechselt mitten im Abspielen an derselben Stelle:
+Beide Spuren laufen synchron durch einen GStreamer-Mischer, und der Umschalter
+stellt nur die jeweils andere stumm. Den Versatz von einigen Millisekunden
+zwischen den beiden Aufnahmen gleicht CleanMyMic vorher aus.
+
+Die bereinigte Spur enthält alles, was auch Apps bekommen, also Verstärkung,
+Auto-Verstärkung und Effekte. Mit eingeschalteter Auto-Verstärkung klingt sie
+deshalb oft lauter als die rohe. Die Probe liegt in einem temporären Ordner,
+der beim Schließen des Fensters gelöscht wird.
+
 ## Automatisch umschalten
 
 Ist der Schalter an, läuft ein zweiter kleiner Dienst mit, der PipeWires
@@ -69,7 +89,9 @@ ist es egal, was in Discord oder im Browser als Eingabegerät eingestellt ist.
 
 Bewusst eng gefasst — ein absichtlich gewähltes *anderes* Mikrofon bleibt
 unangetastet. Greift eine App beharrlich wieder zum rohen Mikrofon, gibt der
-Dienst nach fünf Versuchen auf, statt sich endlos mit ihr zu duellieren.
+Dienst nach fünf Versuchen auf, statt sich endlos mit ihr zu duellieren. Die
+eigenen Aufnahmen von „Echo messen“ und der Probe lässt er in Ruhe, sonst wäre
+deren Rohspur ebenfalls bereinigt.
 
 Der Dienst hängt per `PartOf`/`BindsTo` an der Bereinigung: ohne saubere Quelle
 hat er nichts zu tun und läuft gar nicht erst.
@@ -101,7 +123,10 @@ Polybar und Xfce funktioniert es ohne Zusatz.
 - `pactl`, `parec` und `systemctl --user`
 - Für das Statusleisten-Symbol: GTK 3, `libayatana-appindicator`,
   `notify-send` — unter GNOME zusätzlich die AppIndicator-Erweiterung
-- NumPy — nur für „Echo messen“; ohne läuft alles andere
+- NumPy — für „Echo messen“ und zum Ausrichten der Probe; ohne läuft alles
+  andere
+- GStreamer mit `gst-plugins-base` und `gst-plugins-good` — nur zum Abspielen
+  der Probe
 
 ## Start
 
@@ -155,8 +180,10 @@ ununterbrochen weiter — du kannst also mitten im Call tunen.
 python3 -m unittest discover -s tests
 ```
 
-Die Tests decken Config-Erzeugung, Einstellungs-Persistenz und die Messlogik ab
-und brauchen weder Audiostack noch GTK.
+Die Tests decken Config-Erzeugung, Einstellungs-Persistenz, die Messlogik und
+den Zuschnitt der Probe ab und brauchen weder Audiostack noch GTK. Den
+A/B-Player prüfen sie mit echtem GStreamer, aber ohne Soundkarte (`fakesink`);
+fehlt GStreamer, werden diese Tests übersprungen.
 
 ## Lizenz
 

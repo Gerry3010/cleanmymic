@@ -75,6 +75,29 @@ class Toggles(unittest.TestCase):
         self.assertFalse(got["tray"])
 
 
+class ProbeLength(unittest.TestCase):
+    def test_default(self):
+        self.assertEqual(settings.defaults()["probe_seconds"],
+                         spec.PROBE_DEFAULT_SECONDS)
+
+    def test_clamped_to_the_offered_range(self):
+        self.assertEqual(settings.normalize({"probe_seconds": 600})["probe_seconds"],
+                         spec.PROBE_MAX_SECONDS)
+        self.assertEqual(settings.normalize({"probe_seconds": 0})["probe_seconds"],
+                         spec.PROBE_MIN_SECONDS)
+
+    def test_keeps_a_valid_value_as_whole_seconds(self):
+        self.assertEqual(settings.normalize({"probe_seconds": 8.0})["probe_seconds"], 8)
+
+    def test_ignores_junk(self):
+        """`True` ist in Python eine Zahl — als Länge aber Unsinn."""
+        for junk in ("10", True, None):
+            with self.subTest(junk=junk):
+                self.assertEqual(
+                    settings.normalize({"probe_seconds": junk})["probe_seconds"],
+                    spec.PROBE_DEFAULT_SECONDS)
+
+
 class RoundTrip(unittest.TestCase):
     def test_save_then_load_preserves_the_tuning(self):
         with tempfile.TemporaryDirectory() as tmp:
