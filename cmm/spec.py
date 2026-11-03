@@ -16,13 +16,14 @@ REFIN_NODE = "cleanmymic_refin"      # AEC-Referenzstream (Monitor/Sink -> AEC)
 REF_SINK = "cleanmymic_ref"          # virtuelle Sink (nur Sink-/Zwei-Mic-Modus)
 NULL_SINK = "cleanmymic_null"        # stumme Senke (nur Zwei-Mic-Modus)
 FX_NODE = "cleanmymic_fx"
+RECORD_NODE = "cleanmymic_record"    # eigene Aufnahmen (Messung, Probe)
 
 CLEAN_DESC = "Sauberes Mikrofon (CleanMyMic)"
 
 # Interne Knoten: nie in Geräteliste anbieten, nie als App-Stream umschalten.
 INTERNAL_NODES = frozenset({
     CLEAN_SOURCE, AEC_SOURCE, CAPTURE_NODE, REFIN_NODE,
-    REF_SINK, NULL_SINK, FX_NODE,
+    REF_SINK, NULL_SINK, FX_NODE, RECORD_NODE,
 })
 
 DEFAULT_LABEL = "Systemstandard"

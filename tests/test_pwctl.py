@@ -33,6 +33,13 @@ Source Output #853
 \t\tapplication.process.binary = "Discord"
 \t\tmedia.name = "recStream"
 \t\tnode.name = "WEBRTC VoiceEngine"
+Source Output #870
+\tDriver: PipeWire
+\tSource: 63
+\tProperties:
+\t\tapplication.name = "parec"
+\t\tapplication.process.binary = "pacat"
+\t\tnode.name = "cleanmymic_record"
 """
 
 SHORT_SOURCES = (
@@ -71,6 +78,28 @@ class CaptureStreams(unittest.TestCase):
     def test_prefers_the_process_name_as_label(self):
         with mock.patch.object(pwctl, "run", return_value=result(SOURCE_OUTPUTS)):
             self.assertEqual(pwctl.capture_streams()[0]["label"], "Discord")
+
+    def test_hides_our_own_recordings(self):
+        """Sonst legt der Auto-Umschalter die Rohaufnahme von Messung und
+        Probe auf die saubere Quelle — „roh“ wäre dann ebenfalls bereinigt."""
+        with mock.patch.object(pwctl, "run", return_value=result(SOURCE_OUTPUTS)):
+            labels = [s["label"] for s in pwctl.capture_streams()]
+        self.assertNotIn("pacat", labels)
+
+
+class Recording(unittest.TestCase):
+    def _command(self):
+        with mock.patch.object(pwctl.subprocess, "Popen") as popen:
+            pwctl.record("alsa_input.yeti", "/tmp/x.wav")
+        return popen.call_args.args[0]
+
+    def test_marks_the_stream_as_ours(self):
+        self.assertIn(f"--property=node.name={spec.RECORD_NODE}", self._command())
+        self.assertIn(spec.RECORD_NODE, spec.INTERNAL_NODES)
+
+    def test_requests_short_fragments(self):
+        """Ohne Vorgabe verwirft parec beim Beenden bis zu 1,4 s Audio."""
+        self.assertTrue(any(a.startswith("--latency-msec=") for a in self._command()))
 
 
 class SourceIndexMap(unittest.TestCase):

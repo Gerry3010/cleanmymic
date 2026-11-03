@@ -20,7 +20,7 @@ from .paths import (AUTOMOVE_UNIT_PATH, AUTOSTART_DIR, AUTOSTART_PATH,
                     CONF_NAME, CONF_PATH, LEGACY_CONF_PATH, PW_CONFIG_DIR,
                     UNIT_DIR, UNIT_PATH)
 from .spec import (AUTOMOVE_SERVICE, CAPTURE_NODE, CLEAN_SOURCE, INTERNAL_NODES,
-                   REFIN_NODE, SERVICE)
+                   RECORD_NODE, REFIN_NODE, SERVICE)
 
 # Reproduzierbare, unübersetzte Ausgaben — sonst scheitert jedes Parsing auf
 # einem lokalisierten System.
@@ -355,10 +355,21 @@ def record(target, path, rate=48000):
     `pw-record --target` kann diesen Namen deshalb nicht auflösen und landet
     still auf der Standardquelle — die Messung vergliche dann das Mikrofon
     mit sich selbst.
+
+    Zwei Zusätze, beide aus stillen Fehlern gelernt:
+
+    * `--latency-msec`: ohne Vorgabe liefert der Server in Blöcken von rund
+      1,4 s, und `parec` verwirft beim Beenden den angefangenen Block. Aus
+      5 s Aufnahme wurden so 3,4 s.
+    * `node.name`: macht den Stream als unseren kenntlich. Sonst hält der
+      Auto-Umschalter die Rohaufnahme für eine App am rohen Mikrofon und legt
+      sie nach einem Augenblick auf die saubere Quelle — „roh“ wäre dann
+      ebenfalls bereinigt.
     """
     return subprocess.Popen(
         ["parec", "-d", target, "--file-format=wav", f"--rate={rate}",
-         "--channels=1", "--format=s16le", path],
+         "--channels=1", "--format=s16le", "--latency-msec=20",
+         f"--property=node.name={RECORD_NODE}", path],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=_ENV)
 
 
