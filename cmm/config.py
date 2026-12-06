@@ -199,6 +199,8 @@ def build_automove_unit(script_path):
 
     Hängt an cleanmymic.service statt an pipewire: ohne saubere Quelle hat der
     Dienst nichts zu tun, und so startet und stoppt er automatisch mit ihr.
+    `WantedBy` auf den Hauptdienst holt ihn nach jedem Neustart des Hauptdienstes
+    zurück, nicht nur beim Anmelden.
     """
     return f"""# CleanMyMic – automatisch generiert. Nicht von Hand editieren.
 [Unit]
@@ -215,7 +217,7 @@ RestartSec=2
 Slice=session.slice
 
 [Install]
-WantedBy=default.target
+WantedBy=default.target {SERVICE_NAME}
 """
 
 
@@ -243,6 +245,11 @@ def build_unit(conf_name):
 
     `PartOf` sorgt dafür, dass ein Neustart von PipeWire unsere Instanz mitnimmt —
     ohne das läuft sie nach einem PipeWire-Neustart als Leiche weiter.
+
+    `WantedBy=pipewire.service` holt sie zurück, wenn PipeWire neu startet. Ohne
+    das stoppt `BindsTo` die Instanz beim Abmelden mit, und bei einer schnellen
+    Neuanmeldung bleibt sie aus: Der User-Manager läuft dann weiter und erreicht
+    `default.target` nicht noch einmal (passiert am 04.12.2026).
     """
     return f"""# CleanMyMic – automatisch generiert. Nicht von Hand editieren.
 [Unit]
@@ -259,5 +266,5 @@ RestartSec=1
 Slice=session.slice
 
 [Install]
-WantedBy=default.target
+WantedBy=default.target pipewire.service
 """

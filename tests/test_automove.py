@@ -97,6 +97,12 @@ class Unit(unittest.TestCase):
         self.assertIn("ExecStart=/usr/bin/python3 /pfad/automove.py", unit)
         self.assertIn("WantedBy=default.target", unit)
 
+    def test_unit_comes_back_with_the_main_service(self):
+        """Startet der Hauptdienst neu, muss der Umschalter wieder mitkommen."""
+        unit = config.build_automove_unit("/pfad/automove.py")
+        wanted = unit.split("WantedBy=", 1)[1].split("\n", 1)[0].split()
+        self.assertIn(spec.SERVICE, wanted)
+
 
 if __name__ == "__main__":
     unittest.main()

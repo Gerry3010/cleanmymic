@@ -134,6 +134,16 @@ class Unit(unittest.TestCase):
         self.assertIn("ExecStart=/usr/bin/pipewire -c cleanmymic.conf", unit)
         self.assertIn("WantedBy=default.target", unit)
 
+    def test_unit_comes_back_when_pipewire_starts(self):
+        """BindsTo stoppt uns mit PipeWire; ohne WantedBy=pipewire.service bleiben
+        wir nach Ab- und schneller Neuanmeldung aus (04.12.2026)."""
+        unit = config.build_unit("cleanmymic.conf")
+        self.assertIn("BindsTo=pipewire.service", unit)
+        install = unit.split("[Install]", 1)[1]
+        wanted = install.split("WantedBy=", 1)[1].split("\n", 1)[0].split()
+        self.assertIn("default.target", wanted)
+        self.assertIn("pipewire.service", wanted)
+
 
 class Autostart(unittest.TestCase):
     def test_desktop_entry_launches_the_tray(self):
