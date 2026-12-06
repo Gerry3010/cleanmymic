@@ -5,5 +5,5 @@ Comment=Echo aus dem Mikrofon entfernen, system-weit
 Exec=python3 %k/../cleanmymic.py
 Icon=audio-input-microphone
 Terminal=false
-Categories=AudioVideo;Audio;Utility;GTK;
+Categories=AudioVideo;Audio;GTK;
 Keywords=microphone;mic;echo;cancellation;noise;aec;pipewire;
