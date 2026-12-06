@@ -122,7 +122,10 @@ Polybar und Xfce funktioniert es ohne Zusatz.
 - GTK 4 + libadwaita, PyGObject
 - `pactl`, `parec` und `systemctl --user`
 - Für das Statusleisten-Symbol: GTK 3, `libayatana-appindicator`,
-  `notify-send` — unter GNOME zusätzlich die AppIndicator-Erweiterung
+  `notify-send` — unter GNOME zusätzlich die AppIndicator-Erweiterung.
+  Unter Arch `libayatana-appindicator` ausdrücklich installieren
+  (`pacman -S --asexplicit`): Kam es nur als Abhängigkeit eines anderen
+  Programms, entfernt `pacman -Rs` es mit diesem zusammen.
 - NumPy — für „Echo messen“ und zum Ausrichten der Probe; ohne läuft alles
   andere
 - GStreamer mit `gst-plugins-base` und `gst-plugins-good` — nur zum Abspielen
@@ -133,6 +136,20 @@ Polybar und Xfce funktioniert es ohne Zusatz.
 ```bash
 python3 cleanmymic.py
 ```
+
+Oder einmal für den eigenen Benutzer installieren. Dann steht CleanMyMic im
+App-Menü und als `cleanmymic` im Terminal bereit:
+
+```bash
+./install.sh              # installieren oder aktualisieren
+./install.sh --uninstall  # wieder entfernen
+```
+
+Das Skript braucht kein sudo. Es legt einen Launcher in `~/.local/bin` sowie
+Menüeintrag und Icon unter `~/.local/share` an. Der Launcher zeigt auf dieses
+Verzeichnis, Änderungen am Code wirken also sofort; nach dem Verschieben des
+Repos `install.sh` einfach noch einmal ausführen. `rsvg-convert` (für die
+Icon-Größen) und `desktop-file-validate` sind optional.
 
 ## Bedienung
 

@@ -79,7 +79,13 @@ StartupWMClass=$APP_ID
 EOF
 chmod 644 "$DESKTOP_FILE"
 
-desktop-file-validate "$DESKTOP_FILE"
+# Prüfen ist nützlich, aber kein Grund, eine fertige Installation abzubrechen.
+if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate "$DESKTOP_FILE" \
+        || echo "Warnung: desktop-file-validate meldet Fehler in $DESKTOP_FILE" >&2
+else
+    echo "Hinweis: desktop-file-validate fehlt, der Menüeintrag wird nicht geprüft." >&2
+fi
 refresh_caches
 
 echo "CleanMyMic installiert:"
